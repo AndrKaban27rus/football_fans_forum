@@ -1,0 +1,320 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{{.Title}} · Football Fans Forum</title>
+  <link rel="stylesheet" href="/static/forum.css?v=7">
+  <script src="/static/forum.js?v=8" defer></script>
+</head>
+<body{{if .BrowserAPI}} data-browser-api="{{.BrowserAPI}}"{{end}}>
+  <header class="site-header">
+    <div class="shell nav">
+      <a class="brand" href="/">Football Fans<span> Forum</span></a>
+      <nav aria-label="Основная навигация">
+        {{if .Viewer.ID}}
+          <a href="/feed"{{if eq .View "feed"}} aria-current="page"{{end}}>Лента</a>
+          <a href="/people">Болельщики</a>
+          <a href="/me">Мой профиль</a>
+          <form method="post" action="/logout"><button class="plain">Выйти</button></form>
+        {{else}}
+          <a href="/login">Войти</a>
+          <a href="/register">Регистрация</a>
+        {{end}}
+      </nav>
+    </div>
+  </header>
+  <main class="shell">
+    {{if .Notice}}<p class="feedback" role="status">{{.Notice}}</p>{{end}}
+    {{if .Error}}<p class="feedback error" role="alert">{{.Error}}</p>{{end}}
+    {{if eq .View "home"}}
+      <section class="intro">
+        <h1>Форум болельщиков</h1>
+        <p>Пишите о матчах и командах, читайте публикации других болельщиков.</p>
+        <div class="actions"><a class="button" href="/register">Создать аккаунт</a><a href="/login">Войти</a></div>
+      </section>
+    {{else if eq .View "register"}}
+      <section class="card narrow">
+        <h1>Регистрация</h1>
+        <form class="fields" method="post" action="/register" enctype="multipart/form-data">
+          <label>Имя<input name="name" autocomplete="name" maxlength="80" required value="{{.Profile.Name}}"></label>
+          <label>Ник<input name="handle" autocomplete="username" maxlength="31" pattern="@?[a-zA-Z0-9_]{3,30}" placeholder="@your_name" required value="{{.Profile.Handle}}" aria-describedby="handle-help"></label>
+          <p class="hint" id="handle-help">От 3 до 30 латинских букв, цифр или знаков подчёркивания.</p>
+          <label>Email<input type="email" name="email" autocomplete="email" maxlength="254" required value="{{.Profile.Email}}"></label>
+          <label>Пароль<input type="password" name="password" autocomplete="new-password" pattern=".{8,25}" required aria-describedby="password-help"></label>
+          <p class="hint" id="password-help">От 8 до 25 символов.</p>
+          <label>Повторите пароль<input type="password" name="password_repeat" autocomplete="new-password" pattern=".{8,25}" required></label>
+          <label>Аватар <span class="hint">(необязательно)</span><input type="file" name="avatar" accept="image/jpeg,image/png" aria-describedby="avatar-help"></label>
+          <p class="hint" id="avatar-help">JPEG или PNG, до 2 МиБ и 4 мегапикселей. Можно оставить аватар по умолчанию.</p>
+          <button>Зарегистрироваться</button>
+        </form>
+      </section>
+    {{else if eq .View "login"}}
+      <section class="card narrow">
+        <h1>Вход</h1>
+        <form class="fields" method="post" action="/login">
+          <label>Email<input type="email" name="email" autocomplete="username" maxlength="254" required></label>
+          <label>Пароль<input type="password" name="password" autocomplete="current-password" required></label>
+          <button>Войти</button>
+        </form>
+        <p><a href="/register">Создать аккаунт</a></p>
+      </section>
+    {{else if eq .View "verify"}}
+      <section class="card narrow">
+        <h1>Подтверждение почты</h1>
+        {{if .Token}}
+          <form method="post" action="/verify">
+            <input type="hidden" name="token" value="{{.Token}}">
+            <button>Подтвердить адрес</button>
+          </form>
+        {{else}}
+          <a href="/login">Перейти ко входу</a>
+        {{end}}
+      </section>
+    {{else if eq .View "feed"}}
+      <h1>Лента</h1>
+      {{if .Feed.Tag}}
+        <p class="feed-filter">Тег <strong>{{.Feed.Tag}}</strong> <a href="/feed">Все публикации</a></p>
+      {{end}}
+      <section aria-label="Свежие публикации" data-feed-view="{{.Feed.ViewID}}">
+        {{range .Feed.Posts}}
+          <article class="card" data-expiring-post>
+            <div class="feed-preview" data-feed-post="{{.Post.ID}}">
+              <header class="comment-header">
+                <a href="/profiles/{{.Author.Handle}}">{{template "name" .Author}}</a>
+                <span class="handle">@{{.Author.Handle}}</span>
+                <a class="date" href="/posts/{{.Post.ID}}">{{template "local-time" .Post.CreatedAt}}</a>
+              </header>
+              <p class="post-body">{{.Post.Body}}</p>
+            </div>
+            {{template "post-image" .Post}}
+            {{template "post-tags" .Post}}
+            {{template "post-deadline" .Post}}
+            {{template "post-actions" (actions .Post false 0)}}
+          </article>
+        {{else}}
+          <p>Публикаций пока нет.</p>
+        {{end}}
+      </section>
+      {{if .Feed.NextURL}}<a href="{{.Feed.NextURL}}">Более ранние публикации</a>{{end}}
+    {{else if eq .View "people"}}
+      <h1>Болельщики</h1>
+      <ul class="people">
+        {{range .People}}
+          <li class="card person">
+            <a class="avatar-link" data-avatar-open href="/profiles/{{.Handle}}/avatar/full" aria-label="Открыть аватар {{.Name}}">
+              <img class="avatar small" src="/profiles/{{.Handle}}/avatar" alt="Аватар {{.Name}}" width="44" height="44">
+            </a>
+            <div><a href="/profiles/{{.Handle}}">{{template "name" .}}</a><p class="handle">@{{.Handle}}</p></div>
+            {{if .Private}}<span class="hint">Закрытый профиль</span>{{end}}
+          </li>
+        {{end}}
+      </ul>
+    {{else if eq .View "edit-profile"}}
+      <section class="card narrow">
+        <h1>Редактировать профиль</h1>
+        <p class="handle">@{{.Profile.Handle}}</p>
+        <form class="fields profile-editor" method="post" action="/me/edit" enctype="multipart/form-data">
+          <label>Имя<input name="name" autocomplete="name" maxlength="80" required value="{{.Profile.Name}}"></label>
+          <label>Новый аватар <span class="hint">(необязательно)</span>
+            <input type="file" name="avatar" accept="image/jpeg,image/png" aria-describedby="edit-avatar-help">
+          </label>
+          <p class="hint" id="edit-avatar-help">JPEG или PNG, до 2 МиБ и 4 мегапикселей.</p>
+          <div class="actions"><button>Сохранить</button><a href="/me">Отмена</a></div>
+        </form>
+      </section>
+    {{else if eq .View "profile"}}
+      <section class="card profile">
+        <a class="avatar-link" data-avatar-open href="/profiles/{{.Profile.Handle}}/avatar/full" aria-label="Открыть аватар {{.Profile.Name}}">
+          <img class="avatar" src="/profiles/{{.Profile.Handle}}/avatar" alt="Аватар {{.Profile.Name}}" width="76" height="76">
+        </a>
+        <div>
+          <h1>{{template "name" .Profile}}</h1>
+          <p class="handle">@{{.Profile.Handle}}</p>
+          <p class="hint">{{if .Profile.Private}}Закрытый профиль{{else}}Открытый профиль{{end}}</p>
+        </div>
+        {{if .Own}}
+          <div class="profile-actions">
+            <a class="button secondary" href="/me/edit">Редактировать профиль</a>
+            <form method="post" action="/me/privacy">
+              {{if .Profile.Private}}<button class="secondary" name="privacy" value="open">Открыть профиль</button>
+              {{else}}<button class="secondary" name="privacy" value="closed">Закрыть профиль</button>{{end}}
+            </form>
+          </div>
+        {{end}}
+      </section>
+      {{if .Own}}
+        <section class="card">
+          {{if .Viewer.Verified}}
+            <form class="fields" method="post" action="/posts" enctype="multipart/form-data">
+              <label for="post-body">Новый пост</label>
+              <textarea id="post-body" name="body" rows="4" required placeholder="О чём хотите рассказать?"></textarea>
+              <p class="hint">До 5 000 символов.</p>
+              <label for="post-tags">Теги</label>
+              <input id="post-tags" name="tags" required placeholder="#зенит #рпл #разбор_матча" aria-describedby="post-tags-help">
+              <p class="hint" id="post-tags-help">Добавьте от 1 до 8 тегов через пробел. Каждый начинается с #. Внутри тега можно использовать буквы, цифры и подчёркивания.</p>
+              <label>Изображение <span class="hint">(необязательно)</span>
+                <input type="file" name="image" accept="image/jpeg,image/png" aria-describedby="post-image-help">
+              </label>
+              <p class="hint" id="post-image-help">Одно изображение JPEG или PNG до 5 МиБ и 12 мегапикселей.</p>
+              <label for="post-deadline">Дедлайн <span class="hint">(необязательно)</span></label>
+              <input id="post-deadline" type="datetime-local" name="deadline_local" aria-describedby="deadline-help">
+              <input type="hidden" name="deadline_offset">
+              <p class="hint" id="deadline-help">Пост будет удалён в указанное местное время.</p>
+              <noscript><p class="hint">Для установки дедлайна включите JavaScript.</p></noscript>
+              <button>Опубликовать</button>
+            </form>
+          {{else}}
+            <h2>Подтвердите почту</h2>
+            <p>Подтверждение нужно, чтобы публиковать посты.</p>
+            <form method="post" action="/me/verification"><button class="secondary">Отправить письмо ещё раз</button></form>
+          {{end}}
+        </section>
+      {{end}}
+      <section aria-labelledby="posts">
+        <h2 id="posts">Посты</h2>
+        {{if .Hidden}}
+          <p>Посты видны только владельцу профиля.</p>
+        {{else}}
+          {{range .Posts}}
+            <article class="card" id="post-{{.ID}}" data-expiring-post>
+              <p class="post-body">{{.Body}}</p>
+              {{template "post-image" .}}
+              {{template "post-tags" .}}
+              {{template "post-deadline" .}}
+              <a class="date" href="/posts/{{.ID}}">{{template "local-time" .CreatedAt}}</a>
+              {{template "post-actions" (actions . true $.Cursor)}}
+            </article>
+          {{else}}<p>Публикаций пока нет.</p>{{end}}
+          {{if .Before}}<a href="?before={{.Before}}">Более ранние посты</a>{{end}}
+        {{end}}
+      </section>
+    {{else if eq .View "post"}}
+      <div data-expiring-post data-post-detail>
+      <article class="card">
+        <h1>Публикация</h1>
+        <p><a href="/profiles/{{.Profile.Handle}}">{{template "name" .Profile}}</a> <span class="handle">@{{.Profile.Handle}}</span></p>
+        <p class="post-body">{{.Post.Body}}</p>
+        {{template "post-image" .Post}}
+        {{template "post-tags" .Post}}
+        {{template "post-deadline" .Post}}
+        <p class="date">{{template "local-time" .Post.CreatedAt}}</p>
+        {{template "post-actions" (actions .Post false 0)}}
+      </article>
+      <section id="comments" aria-labelledby="discussion-heading">
+        <h2 id="discussion-heading">Комментарии</h2>
+        {{if .Viewer.Verified}}
+          <form class="card fields" method="post" action="/posts/{{.Post.ID}}/comments">
+            <label for="comment-body">Ваш комментарий</label>
+            <textarea id="comment-body" name="body" rows="3" required aria-describedby="comment-help"></textarea>
+            <p class="hint" id="comment-help">До 2 000 символов.</p>
+            <button>Отправить</button>
+          </form>
+        {{else}}
+          <p>Подтвердите почту, чтобы ставить лайки и комментировать.</p>
+        {{end}}
+        {{range .Discussion}}
+          <div class="card comment-thread" id="thread-{{.Root.ID}}">
+            {{template "comment" (commentContent .Root $.Post.ID $.Viewer.Verified)}}
+            {{if .ReplyCount}}
+              <details class="reply-list" data-replies{{if .Open}} open{{end}}>
+                <summary>Смотреть {{.ReplyCount}} {{replyWord .ReplyCount}}</summary>
+                {{if .OlderReplies}}
+                  <a class="older-replies" href="?through={{.Root.ID}}&amp;thread={{.Root.ID}}&amp;reply_through={{.OlderReplies}}#thread-{{.Root.ID}}">Более ранние ответы</a>
+                {{end}}
+                <div class="replies">
+                  {{range .Replies}}
+                    {{template "comment" (commentContent . $.Post.ID $.Viewer.Verified)}}
+                  {{end}}
+                </div>
+              </details>
+            {{end}}
+          </div>
+        {{else}}
+          <p>На этой странице пока нет комментариев.</p>
+        {{end}}
+        {{if .OlderComments}}<a href="?through={{.OlderComments}}#comments">Более ранние комментарии</a>{{end}}
+      </section>
+      </div>
+    {{end}}
+  </main>
+  {{if or (eq .View "profile") (eq .View "people")}}
+    <dialog class="avatar-dialog" aria-label="Фото профиля" data-avatar-dialog>
+      <form method="dialog"><button class="secondary" autofocus>Закрыть</button></form>
+      <img alt="">
+    </dialog>
+  {{end}}
+</body>
+</html>
+{{define "name"}}{{.Name}}{{if .Verified}} <span title="Почта подтверждена" aria-label="Почта подтверждена">✅</span>{{end}}{{end}}
+{{define "local-time"}}<time datetime="{{.UTC.Format "2006-01-02T15:04:05Z07:00"}}">{{.UTC.Format "02.01.2006 15:04"}} UTC</time>{{end}}
+{{define "post-deadline"}}
+  {{if .Deadline}}<p class="hint">Удалится <time data-expiry datetime="{{.Deadline.UTC.Format "2006-01-02T15:04:05Z07:00"}}">{{.Deadline.UTC.Format "02.01.2006 15:04"}} UTC</time></p>{{end}}
+{{end}}
+{{define "post-image"}}
+  {{if .HasImage}}<img class="post-image" src="/posts/{{.ID}}/image" alt="Изображение к публикации" loading="lazy">{{end}}
+{{end}}
+{{define "post-tags"}}
+  <ul class="post-tags" aria-label="Теги публикации">
+    {{range .Tags}}<li><a href="/feed?tag={{.}}">{{.}}</a></li>{{end}}
+  </ul>
+{{end}}
+{{define "comment"}}
+  {{$c := .Comment}}
+  <article class="comment" id="comment-{{$c.ID}}">
+    {{if $c.Deleted}}
+      <p class="hint">Комментарий удалён.</p>
+    {{else}}
+    <header class="comment-header">
+      <a href="/profiles/{{$c.AuthorHandle}}">{{$c.AuthorName}}</a>
+      <span class="handle">@{{$c.AuthorHandle}}</span>
+      <span class="date">{{template "local-time" $c.CreatedAt}}</span>
+    </header>
+    <p class="post-body">{{if $c.ParentHandle}}<a href="/profiles/{{$c.ParentHandle}}">@{{$c.ParentHandle}}</a> {{end}}{{$c.Body}}</p>
+    <div class="comment-actions">
+    {{if .CanReply}}
+      <button class="plain" type="button" data-reply-toggle aria-controls="reply-form-{{$c.ID}}" aria-expanded="false" hidden>Ответить</button>
+    {{end}}
+    {{if $c.Own}}
+      <form method="post" action="/posts/{{.PostID}}/comments/{{$c.ID}}/delete" data-confirm-delete="Удалить комментарий?">
+        <button class="plain remove-button">Удалить комментарий</button>
+      </form>
+    {{end}}
+    </div>
+    {{if .CanReply}}
+      <form class="fields reply-form" id="reply-form-{{$c.ID}}" method="post" action="/posts/{{.PostID}}/comments">
+        <input type="hidden" name="parent_id" value="{{$c.ID}}">
+        <label for="reply-{{$c.ID}}">Ответ @{{$c.AuthorHandle}}</label>
+        <textarea id="reply-{{$c.ID}}" name="body" rows="2" required></textarea>
+        <button class="secondary">Отправить ответ</button>
+      </form>
+    {{end}}
+    {{end}}
+  </article>
+{{end}}
+{{define "post-actions"}}
+  <div class="post-actions">
+    {{if .Post.CanInteract}}
+      <form method="post" action="/posts/{{.Post.ID}}/like">
+        {{if .Profile}}<input type="hidden" name="profile" value="1">{{end}}
+        {{if .Before}}<input type="hidden" name="before" value="{{.Before}}">{{end}}
+        <button class="counter heart{{if .Post.Liked}} liked{{end}}" name="state"
+          value="{{if .Post.Liked}}unlike{{else}}like{{end}}" aria-pressed="{{.Post.Liked}}">
+          <span aria-hidden="true">{{if .Post.Liked}}♥{{else}}♡{{end}}</span>
+          <span class="sr-only">Лайки:</span> <span>{{.Post.Likes}}</span>
+        </button>
+      </form>
+    {{else}}
+      <span class="counter heart"><span aria-hidden="true">{{if .Post.Liked}}♥{{else}}♡{{end}}</span>
+        <span class="sr-only">Лайки:</span> <span>{{.Post.Likes}}</span></span>
+    {{end}}
+    <a class="counter" href="/posts/{{.Post.ID}}#comments">
+      <span aria-hidden="true">💬</span> <span class="sr-only">Комментарии:</span> <span>{{.Post.Comments}}</span>
+    </a>
+    {{if .Post.Own}}
+      <form method="post" action="/posts/{{.Post.ID}}/delete" data-confirm-delete="Удалить пост вместе с обсуждением?">
+        <button class="counter remove-button">Удалить пост</button>
+      </form>
+    {{end}}
+  </div>
+{{end}}

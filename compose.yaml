@@ -1,0 +1,104 @@
+services:
+  db:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_DB: forum
+      POSTGRES_USER: forum_owner
+      POSTGRES_PASSWORD_FILE: /run/secrets/db_owner
+      POSTGRES_INITDB_ARGS: --auth-host=scram-sha-256
+    secrets: [db_owner, db_app]
+    volumes:
+      - postgres:/var/lib/postgresql/data
+      - ./deploy/init-db.sql:/docker-entrypoint-initdb.d/10-forum.sql:ro
+    healthcheck:
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "forum_owner", "-d", "forum"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+
+  migrate:
+    build: .
+    command: ["migrate"]
+    environment:
+      FORUM_ENV: development
+      FORUM_DB_URL: postgresql://forum_owner@db:5432/forum?sslmode=disable
+      FORUM_DB_PASSWORD_FILE: /run/secrets/db_owner
+    secrets: [db_owner]
+    depends_on:
+      db:
+        condition: service_healthy
+
+  mail:
+    image: axllent/mailpit:v1.29
+    ports:
+      - "127.0.0.1:8025:8025"
+    environment:
+      MP_MAX_MESSAGES: 100
+
+  app:
+    build: .
+    user: "${FORUM_LOG_UID:-65532}:${FORUM_LOG_GID:-65532}"
+    environment:
+      FORUM_ENV: development
+      FORUM_ORIGIN: http://localhost:8080
+      FORUM_LOG_DIR: /var/log/forum
+      FORUM_DB_URL: postgresql://forum_runtime@db:5432/forum?sslmode=disable
+      FORUM_DB_PASSWORD_FILE: /run/secrets/db_app
+      FORUM_SMTP_ADDRESS: mail:1025
+      FORUM_SMTP_FROM: forum@example.test
+    secrets: [db_app]
+    volumes:
+      - type: bind
+        source: ${FORUM_LOGS_PATH:-./logs}
+        target: /var/log/forum
+    ports:
+      - "127.0.0.1:8081:8080"
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+      mail:
+        condition: service_started
+
+  frontend:
+    build: .
+    user: "${FORUM_LOG_UID:-65532}:${FORUM_LOG_GID:-65532}"
+    command: ["frontend"]
+    environment:
+      FORUM_ENV: development
+      FORUM_ORIGIN: http://localhost:8080
+      FORUM_LOG_DIR: /var/log/forum
+      FORUM_API_URL: http://app:8080
+      FORUM_BROWSER_API_ORIGIN: http://localhost:8081
+    ports:
+      - "127.0.0.1:8080:8080"
+    volumes:
+      - type: bind
+        source: ${FORUM_LOGS_PATH:-./logs}
+        target: /var/log/forum
+    depends_on:
+      app:
+        condition: service_started
+
+  test:
+    profiles: [test]
+    build:
+      context: .
+      target: test
+    environment:
+      FORUM_ENV: development
+      FORUM_DB_URL: postgresql://forum_runtime@db:5432/forum?sslmode=disable
+      FORUM_DB_PASSWORD_FILE: /run/secrets/db_app
+      FORUM_INTEGRATION_TEST: "1"
+    secrets: [db_app]
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+
+secrets:
+  db_owner:
+    file: ./.local-dev/db-owner
+  db_app:
+    file: ./.local-dev/db-app
+
+volumes:
+  postgres:
